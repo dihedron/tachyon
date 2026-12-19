@@ -237,10 +237,17 @@ func (pr *provider) call(ctx context.Context, r *pluginv1.CallRequest, pick func
 	}
 	resp, err := pick(o)(Ctx{Context: ctx, handle: r.GetHandle(), events: events}, target, r)
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, late(err)
+		}
 		return &pluginv1.CallResponse{Error: wire(err)}, nil
 	}
 	return resp, nil
 }
+
+// late reports what failed once the deadline had passed. It is a timeout to the
+// engine, whose own timer may fire a moment later, and no answer of the plugin.
+func late(err error) error { return status.Error(codes.DeadlineExceeded, err.Error()) }
 
 func (pr *provider) Connect(ctx context.Context, r *pluginv1.ConnectRequest) (_ *pluginv1.ConnectResponse, err error) {
 	defer guard(&err)
@@ -250,6 +257,9 @@ func (pr *provider) Connect(ctx context.Context, r *pluginv1.ConnectRequest) (_ 
 	}
 	v, err := c.connect(ctx, r.GetConfig(), r.GetSecrets())
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, late(err)
+		}
 		return &pluginv1.ConnectResponse{Error: wire(err)}, nil
 	}
 	pr.mu.Lock()

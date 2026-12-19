@@ -167,6 +167,16 @@ func TestCmd(t *testing.T) {
 		failed(`cmd.raw, h, line = "exit 2"`))
 }
 
+func TestCmdEnsure(t *testing.T) {
+	b := newBench(t)
+	b.twice(`cmd.ensure(h, check = "test -e $1", script = "touch $1", args = ["W/made"])`)
+	b.want(`[(False, "x\n"), "exit_code", ("exit_code", "check, after the script: exit code 1"), "exit_code"]`,
+		`(lambda r: (r.changed, r.out.stdout))(cmd.query(h, script = "echo $1", args = ["x"]))`,
+		`kind(cmd.query, h, script = "false")`,
+		`(lambda e: (e.kind, e.message))(attempt(cmd.ensure, h, check = "false", script = "true").error)`,
+		`kind(cmd.ensure, h, check = "false", script = "false")`)
+}
+
 func TestFileContent(t *testing.T) {
 	b := newBench(t)
 	b.twice(`file.content(h, path = "W/a", data = "one\ntwo\n")`)
@@ -183,7 +193,7 @@ func TestFileContent(t *testing.T) {
 	if err := os.Symlink("a", filepath.Join(b.work, "l")); err != nil {
 		t.Fatal(err)
 	}
-	b.want(`["precondition", "precondition", "concurrent_modification", "invalid_argument", "invalid_argument", "invalid_argument", "invalid_argument", "error"]`,
+	b.want(`["precondition", "precondition", "concurrent_modification", "invalid_argument", "invalid_argument", "invalid_argument", "invalid_argument", "precondition"]`,
 		`kind(file.content, h, path = W + "/l", data = "x")`,
 		`kind(file.content, h, path = W, data = "x")`,
 		`kind(file.content, h, path = W + "/a", data = "x", if_sha256 = "00")`,
@@ -247,7 +257,7 @@ func TestFilePaths(t *testing.T) {
 	b.write("f", "x")
 	b.twice(`file.link(h, path = "W/f", target = "d", force = True)`)
 	b.write("f2", "x")
-	b.want(`["error", "precondition", "precondition", "precondition", "precondition", "invalid_argument", "error", "invalid_argument"]`,
+	b.want(`["precondition", "precondition", "precondition", "precondition", "precondition", "invalid_argument", "error", "invalid_argument"]`,
 		`kind(file.directory, h, path = W + "/x/y")`,
 		`kind(file.directory, h, path = W + "/f2")`,
 		`kind(file.attrs, h, path = W + "/l", mode = "0600")`,
@@ -452,6 +462,43 @@ func TestRefused(t *testing.T) {
 	} {
 		b.want(`["invalid_argument"]`, `kind(`+call+`)`)
 	}
+}
+
+// What an operation lacks is found before it changes anything.
+func TestPreflight(t *testing.T) {
+	b := newBench(t)
+	if os.Getuid() == 0 {
+		t.Skip("root lacks nothing")
+	}
+	said := func(call string) string {
+		return `(lambda e: (e.kind, "_become = True" in e.message))(attempt(` + call + `).error)`
+	}
+	for _, call := range []string{
+		`user.user, h, name = "qb-nobody"`, `user.group, h, name = "qb-nobody"`, `user.user, h, name = "root", shell = "/bin/none"`,
+		`system.hostname, h, name = "qb-nobody"`, `file.content, h, path = "/etc/qb-nobody", data = "x"`,
+		`file.directory, h, path = "/etc/qb-nobody"`, `file.link, h, path = "/etc/qb-nobody", target = "x"`,
+		`file.absent, h, path = "/etc/passwd"`, `file.copy, h, src = "site.star", dest = "/etc/qb-nobody"`,
+		`file.download, h, url = "http://127.0.0.1:1/", insecure = True, dest = "/etc/qb-nobody"`, `file.read, h, path = "/etc/shadow"`,
+	} {
+		want := `[("permission", True)]`
+		if strings.HasPrefix(call, "file.read") {
+			want = `[("error", False)]`
+		}
+		b.want(want, said(call))
+	}
+	b.want(`["precondition"]`, `kind(service.restart, h, name = "qb-nobody")`)
+	c := &canned{args: map[string][]string{}, stdin: map[string]string{}, answers: map[string][]string{"file_stat": {"type=absent"}}}
+	got, err := b.play(noTools{c}, `(lambda e: (e.kind, e.message))(attempt(file.unpack, h, src = "a.tar.xz", dest = "/x", creates = "/x/y").error)`)
+	if err != nil || got != `[("missing_tool", "unpacking a.tar.xz needs tar, which is not installed")]` {
+		t.Errorf("%s, %v", got, err)
+	}
+}
+
+// noTools is a host with nothing installed.
+type noTools struct{ *canned }
+
+func (noTools) Features(context.Context, *inventory.Host, []string) (map[string]string, error) {
+	return map[string]string{}, nil
 }
 
 func TestFacts(t *testing.T) {

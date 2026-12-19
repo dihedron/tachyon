@@ -25,3 +25,7 @@ build/
 
 # run records written by quarterback in a project directory (spec §11)
 .quarterback/
+
+# state and local settings of the lab of virtual machines
+/test/lab/.state/
+/test/lab/lab.local.env

@@ -258,18 +258,15 @@ func TestLeaseRace(t *testing.T) {
 }
 
 // The host is released, and somebody else wants it, between the moment a
-// controller looks and its claim: mkdir still works in the directory that was
-// moved away, and that claim is worth nothing.
+// controller looks and its claim: a claim in the directory that was moved away
+// is worth nothing.
 func TestLeaseMovedAway(t *testing.T) {
 	shells(t)
 	dir := filepath.Join(t.TempDir(), "lease")
-	late := `mkdir() {
-	case $1 in
-	*next.*)
-		mv "$dir" "$dir.gone" && command mkdir -p "$dir/next.0.none"
-		case $1 in /*) ;; *) command mkdir "$1" ;; esac ;;
-	*) command mkdir "$@" ;;
-	esac
+	// the last thing it looks at is the owner
+	late := `qb_stat() {
+	mv "$dir" "$dir.gone" && mkdir "$dir" && : >"$dir/next.0.none"
+	echo "755 $(id -u) 0 0"
 }
 `
 	r, err := (&Target{Run: local()}).do(context.Background(), "", request{

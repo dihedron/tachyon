@@ -1,0 +1,21 @@
+# The same work as bench.star, task by task.
+- hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    n: 20
+  tasks:
+    - name: directory
+      ansible.builtin.file:
+        path: /opt/bench
+        state: directory
+    - name: lines
+      ansible.builtin.copy:
+        dest: /opt/bench/lines
+        content: ""
+        force: false
+    - name: rounds
+      ansible.builtin.include_tasks: round.yml
+      loop: "{{ range(n | int) | list }}"
+      loop_control:
+        loop_var: i

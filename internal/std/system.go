@@ -210,7 +210,7 @@ func serviceOps() []sdk.Operation {
 				if err := serviceName(in.Name); err != nil {
 					return serviceDoOut{}, err
 				}
-				o, err := do(ctx, h, sdk.Script{Name: "service_" + action, Text: text("backend", "service_do"), Args: []string{in.Name, action}})
+				o, err := do(ctx, h, sdk.Script{Name: "service_" + action, Text: text("change", "backend", "service_do"), Args: []string{"apply", in.Name, action}})
 				if err != nil {
 					return serviceDoOut{}, err
 				}

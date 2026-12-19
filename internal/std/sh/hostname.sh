@@ -17,7 +17,9 @@ put() {
 	[ "$(cat /etc/hostname 2>/dev/null)" = "$want" ] || printf '%s\n' "$want" >/etc/hostname
 }
 if [ "$have" != "$want" ]; then
+	need_root "setting the host name"
 	change "hostname: $have -> $want" put
 elif [ "$kept" != "$want" ]; then
+	need_root "setting the host name"
 	change "/etc/hostname: $kept -> $want" put
 fi

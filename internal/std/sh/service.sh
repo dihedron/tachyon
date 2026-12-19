@@ -32,8 +32,7 @@ enable() {
 		elif qb_have chkconfig; then
 			chkconfig "$name" on
 		else
-			echo "neither update-rc.d nor chkconfig is installed" >&2
-			return 1
+			return 1 # plan has checked
 		fi
 		;;
 	runit)
@@ -62,32 +61,40 @@ disable() {
 	esac
 }
 
-if [ "$reload" = 1 ]; then
-	if [ "$backend" != systemd ]; then
-		qb_fail "daemon_reload is for systemd, and this host runs $backend" precondition
+plan() {
+	if [ "$reload" = 1 ]; then
+		if [ "$backend" != systemd ]; then
+			qb_fail "daemon_reload is for systemd, and this host runs $backend" precondition
+		fi
+		if systemctl show -p NeedDaemonReload -- "$name" 2>/dev/null | grep -q yes; then
+			change "reload the units" systemctl daemon-reload
+		fi
 	fi
-	if systemctl show -p NeedDaemonReload -- "$name" 2>/dev/null | grep -q yes; then
-		change "reload the units" systemctl daemon-reload
+	if ! known "$name"; then
+		unmet precondition "there is no service $name on this host ($backend)"
+		qb_changed # check mode: what brings it may come earlier in the play
+		return 0
 	fi
-fi
-if ! known "$name"; then
-	# in check mode, the package that brings it may be installed later
-	if [ "$mode" = check ]; then
-		qb_changed
-		qb_diff "$name: no such service yet"
-	else
-		qb_fail "$name: no such service" precondition
-	fi
-	exit 0
-fi
-case $enabled in
-true) enabled || change "$name: disabled -> enabled" enable ;;
-false) ! enabled || change "$name: enabled -> disabled" disable ;;
-esac
-case $state in
-started) active "$name" || change "$name: stopped -> started" qb_service "$name" start ;;
-stopped) ! active "$name" || change "$name: started -> stopped" qb_service "$name" stop ;;
-esac
+	case $enabled in
+	true | false)
+		have=false
+		! enabled || have=true
+		if [ "$have" != "$enabled" ]; then
+			[ "$backend" != sysv ] || need "enabling a service" "" update-rc.d chkconfig
+			if [ "$enabled" = true ]; then
+				change "$name: disabled -> enabled" enable
+			else
+				change "$name: enabled -> disabled" disable
+			fi
+		fi
+		;;
+	esac
+	case $state in
+	started) active "$name" || change "$name: stopped -> started" qb_service "$name" start ;;
+	stopped) ! active "$name" || change "$name: started -> stopped" qb_service "$name" stop ;;
+	esac
+}
+converge plan
 qb_emit out backend "$backend"
-if active "$name"; then qb_emit out active true; else qb_emit out active false; fi
-if enabled; then qb_emit out enabled true; else qb_emit out enabled false; fi
+if known "$name" && active "$name"; then qb_emit out active true; else qb_emit out active false; fi
+if known "$name" && enabled; then qb_emit out enabled true; else qb_emit out enabled false; fi

@@ -92,7 +92,7 @@ Acceptance: a check run of the worked example of spec §13 reports every downstr
 
 ## M10 — Lab, documents and release 0.1.0
 
-- Lab on LXD (Debian, Ubuntu, Rocky, Alpine, FreeBSD where available) driven by a Quarterback play; soak run planned overnight (rules 10, 14, 15).
+- Lab on LXD: done for six Linux distributions (`quarterback-lab.md`); to do: FreeBSD, and driving it by a play (B-17); soak run planned overnight (rules 10, 14, 15).
 - Setup Guide, Operator's Guide, Architecture and Design Guide, Plugin Developer's Guide, Language Reference (rule 12).
 - README Status section and release 0.1.0 (rule 18).
 

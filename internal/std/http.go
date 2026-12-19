@@ -180,6 +180,8 @@ func fileDownload(ctx sdk.Ctx, h sdk.Host, in downloadIn) (p sdk.Plan[fileOut], 
 		switch {
 		case same:
 			return set(ctx, h, "attrs", in.Dest, a.mode, a.chown())
+		case s.place(in.Dest) != nil:
+			return s.place(in.Dest)
 		case in.Via == "target":
 			o, err := do(ctx, h, sdk.Script{Name: "file_download", Args: []string{in.URL, string(in.Dest), full.mode, full.chown(), want}})
 			if err == nil {

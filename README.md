@@ -4,13 +4,13 @@ Agentless automation over SSH, scripted in Starlark.
 
 Quarterback runs programs written in a deterministic, always-terminating Starlark dialect on a controller and acts on hosts through plugins: over SSH with nothing but a POSIX `sh` on the target, or against remote APIs. Loops, fan-out across hosts, batching, failure policies and the data passed between tasks are ordinary, visible constructs in the program, not conventions hidden in YAML.
 
-The design is in [`.specs/quarterback-core-engine.md`](.specs/quarterback-core-engine.md).
+The design is in [`.specs/quarterback-core-engine.md`](.specs/quarterback-core-engine.md). [`showcases/cis-ubuntu-24.04`](showcases/cis-ubuntu-24.04) is a complete play: the CIS hardening of Ubuntu 24.04, with its score.
 
 ## Status
 
 Pre-release (0.0.0), being built milestone by milestone ([plan](.specs/quarterback-plan.md)). Done so far: the command line skeleton (`version`, `completion`), secret redaction, the event stream with human, plain and JSON renderers, run records with the `record` commands, the inventory model with host sets and the selection language, the scheduler (parallel, serial, spawn/join, failure policies, limits, deadlines) behind the durability interface, and the language runtime: Starlark modules, `inventory.star`, parameters, the builtins, `play run`, `play lint` and `inventory show`; and the plugin protocol: a Go SDK with a conformance harness (`pkg/sdk`), plugins pinned by hash in `quarterback.lock`, operations on hosts, APIs and the controller, and inventory plugins; and remote execution: SSH with strict host keys, keys, certificates, agent and jump hosts, `sudo` and `doas`, atomic file transfer, a lease that keeps two runs off one host, and `quarterback.yaml`; and the core operations (`cmd`, `file`, `user`, `pkg`, `service`, `facts`, `conn`, `system`, `http`), with a live view of the run on a terminal.
 
-Known limits: there is no check mode yet (plan M9); `system.reboot` is tested against a simulated host only (B-12); on Alpine, changing an existing user needs the `shadow` package (B-15); only `env:` and `file:` secrets resolve (backlog B-7); inventory plugins cannot set jump hosts or passwords (B-9); targets are tested on Debian, AlmaLinux and Alpine, not yet on a BSD (B-10).
+Known limits: there is no check mode yet (plan M9); on Alpine, changing an existing user needs the `shadow` package (B-15); only `env:` and `file:` secrets resolve (backlog B-7); inventory plugins cannot set jump hosts or passwords (B-9); targets are tested on Debian, Ubuntu, AlmaLinux, Alpine, openSUSE and Arch Linux, not yet on a BSD (B-10).
 
 ## Build
 
@@ -18,6 +18,7 @@ Known limits: there is no check mode yet (plan M9); `system.reboot` is tested ag
 make          # lint, then build for the current platform into dist/
 make test     # tests with coverage
 make lab      # run against real SSH targets in containers (needs docker)
+make lab-vms  # the same on virtual machines (needs LXD, see .specs/quarterback-lab.md)
 make help     # every target
 ```
 

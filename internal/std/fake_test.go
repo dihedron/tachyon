@@ -156,7 +156,7 @@ func TestShellcheck(t *testing.T) {
 	}
 	preludes := map[string][]string{
 		"group": {"change"}, "user": {"change"}, "package": {"change"}, "hostname": {"change"},
-		"service": {"change", "backend"}, "service_do": {"backend"},
+		"service": {"change", "backend"}, "service_do": {"change", "backend"},
 	}
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".sh")

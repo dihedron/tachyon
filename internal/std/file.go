@@ -31,6 +31,7 @@ type state struct {
 	Owner, Group string
 	Size, MTime  int64
 	Target, Sum  string
+	Directory    string // why its directory cannot be changed: missing, or the user who may not
 }
 
 func absolute(p sdk.Path) error {
@@ -49,7 +50,7 @@ func look(ctx sdk.Ctx, h sdk.Host, p sdk.Path, sum bool) (state, error) {
 	if err != nil {
 		return state{}, err
 	}
-	s := state{Type: o.Get("type"), Owner: o.Get("owner"), Group: o.Get("group"), Target: o.Get("target"), Sum: o.Get("sha256")}
+	s := state{Type: o.Get("type"), Owner: o.Get("owner"), Group: o.Get("group"), Target: o.Get("target"), Sum: o.Get("sha256"), Directory: o.Get("directory")}
 	if s.Type == "absent" {
 		return s, nil
 	}
@@ -75,6 +76,19 @@ func (s state) regular(p sdk.Path) error {
 		return sdk.Errorf("precondition", "%s is a symbolic link to %s: name the file itself", p, s.Target)
 	}
 	return sdk.Errorf("precondition", "%s is not a regular file (%s)", p, s.Type)
+}
+
+// place refuses a change that the directory of p does not allow, before anything
+// is sent.
+func (s state) place(p sdk.Path) error {
+	dir := path.Dir(string(p))
+	switch s.Directory {
+	case "":
+		return nil
+	case "missing":
+		return sdk.Errorf("precondition", "%s: there is no directory %s; file.directory makes it", p, dir)
+	}
+	return sdk.Errorf("permission", "%s: %s may not write in %s; it may need _become = True", p, s.Directory, dir)
 }
 
 var modePattern = regexp.MustCompile(`^0?[0-7]{3,4}$`)
@@ -182,6 +196,9 @@ func write(ctx sdk.Ctx, h sdk.Host, p sdk.Path, s state, old, data []byte, a att
 	}
 	a = a.over(s, "644")
 	return plan, func(*fileOut) error {
+		if err := s.place(p); err != nil {
+			return err
+		}
 		_, err := do(ctx, h, sdk.Script{Name: "file_write", Args: []string{string(p), a.mode, a.chown(), sum, expect}, Stdin: data})
 		return err
 	}, nil
@@ -388,6 +405,9 @@ func (e Env) fileCopy(ctx sdk.Ctx, h sdk.Host, in copyIn) (p sdk.Plan[fileOut], 
 		if same {
 			return set(ctx, h, "attrs", in.Dest, a.mode, a.chown())
 		}
+		if err := s.place(in.Dest); err != nil {
+			return err
+		}
 		return put(ctx, h, src, string(in.Dest), a.over(s, "644"))
 	}, nil
 }
@@ -439,6 +459,11 @@ func fileDirectory(ctx sdk.Ctx, h sdk.Host, in directoryIn) (p sdk.Plan[pathOut]
 	}
 	p.Changed = p.Diff != ""
 	return p, func(*pathOut) error {
+		if s.Type == "absent" && (!in.Parents || s.Directory != "missing") {
+			if err := s.place(in.Path); err != nil {
+				return err
+			}
+		}
 		return set(ctx, h, "directory", in.Path, a.mode, a.chown(), flag(in.Parents))
 	}, nil
 }
@@ -479,7 +504,12 @@ func fileLink(ctx sdk.Ctx, h sdk.Host, in linkIn) (p sdk.Plan[pathOut], _ func(*
 		}
 		p.Diff = fmt.Sprintf("%s: link %s -> %s\n", in.Path, was, in.Target)
 	}
-	return p, func(*pathOut) error { return set(ctx, h, "link", in.Path, in.Target) }, nil
+	return p, func(*pathOut) error {
+		if err := s.place(in.Path); err != nil {
+			return err
+		}
+		return set(ctx, h, "link", in.Path, in.Target)
+	}, nil
 }
 
 func fileAbsent(ctx sdk.Ctx, h sdk.Host, in absentIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
@@ -494,7 +524,12 @@ func fileAbsent(ctx sdk.Ctx, h sdk.Host, in absentIn) (p sdk.Plan[pathOut], _ fu
 	if p.Changed = s.Type != "absent"; p.Changed {
 		p.Diff = fmt.Sprintf("%s: %s -> absent\n", in.Path, s.Type)
 	}
-	return p, func(*pathOut) error { return set(ctx, h, "absent", in.Path, flag(in.Recurse)) }, nil
+	return p, func(*pathOut) error {
+		if err := s.place(in.Path); err != nil {
+			return err
+		}
+		return set(ctx, h, "absent", in.Path, flag(in.Recurse))
+	}, nil
 }
 
 func fileStat(ctx sdk.Ctx, h sdk.Host, in statIn) (statOut, error) {
@@ -595,17 +630,22 @@ type unpackIn struct {
 	Strip   int      `quarterback:"strip" doc:"leading directories to drop from the names (tar only)"`
 }
 
-// formats are the endings of archives.
-var formats = []struct{ suffix, format string }{
-	{".tar", "tar"}, {".tar.gz", "gz"}, {".tgz", "gz"}, {".tar.bz2", "bz2"}, {".tar.xz", "xz"}, {".tar.zst", "zst"}, {".zip", "zip"},
+// formats are the endings of archives, and the tools of the host they need.
+var formats = []struct {
+	suffix, format string
+	tools          []string
+}{
+	{".tar", "tar", []string{"tar"}}, {".tar.gz", "gz", []string{"tar", "gzip"}}, {".tgz", "gz", []string{"tar", "gzip"}},
+	{".tar.bz2", "bz2", []string{"tar", "bzip2"}}, {".tar.xz", "xz", []string{"tar", "xz"}}, {".tar.zst", "zst", []string{"tar", "zstd"}},
+	{".zip", "zip", []string{"unzip"}},
 }
 
 func (e Env) fileUnpack(ctx sdk.Ctx, h sdk.Host, in unpackIn) (p sdk.Plan[pathOut], _ func(*pathOut) error, err error) {
 	p.Out.Path = string(in.Dest)
-	format := ""
+	format, tools := "", []string(nil)
 	for _, f := range formats {
 		if strings.HasSuffix(in.Src, f.suffix) {
-			format = f.format
+			format, tools = f.format, f.tools
 		}
 	}
 	if format == "" || in.Strip < 0 || format == "zip" && in.Strip > 0 {
@@ -619,6 +659,15 @@ func (e Env) fileUnpack(ctx sdk.Ctx, h sdk.Host, in unpackIn) (p sdk.Plan[pathOu
 		p.Diff = fmt.Sprintf("%s: unpack %s\n", in.Dest, in.Src)
 	}
 	return p, func(*pathOut) error {
+		have, err := h.Features(ctx, tools...)
+		if err != nil {
+			return err
+		}
+		for _, t := range tools {
+			if have[t] == "" {
+				return sdk.Errorf("missing_tool", "unpacking %s needs %s, which is not installed", in.Src, t)
+			}
+		}
 		if err := set(ctx, h, "directory", in.Dest, "", "", "1"); err != nil {
 			return err
 		}

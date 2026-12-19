@@ -1,0 +1,7 @@
+#!/sbin/openrc-run
+command=/bin/sleep
+command_args=infinity
+command_background=true
+pidfile=/run/lab.pid
+extra_started_commands=reload
+reload() { true; }

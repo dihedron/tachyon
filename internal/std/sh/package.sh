@@ -105,28 +105,34 @@ remove() {
 	esac
 }
 
-if [ "$pm" = pacman ] && [ -n "$version" ]; then
-	qb_fail "pacman installs the version of its repositories only" precondition
-fi
 have=$(installed)
+# wanted MESSAGE COMMAND: every change of packages needs root.
+wanted() {
+	need_root "changing packages"
+	if [ "$pm" = pacman ] && [ -n "$version" ]; then
+		qb_fail "pacman installs the version of its repositories only, not $name $version" precondition
+	fi
+	change "$@"
+}
 case $state in
-absent) [ -z "$have" ] || change "$name: $have -> absent" remove ;;
+absent) [ -z "$have" ] || wanted "$name: $have -> absent" remove ;;
 present)
 	if [ -z "$have" ]; then
-		change "$name: absent -> ${version:-present}" install
+		wanted "$name: absent -> ${version:-present}" install
 	elif [ -n "$version" ] && ! matches "$have"; then
-		change "$name: $have -> $version" install
+		wanted "$name: $have -> $version" install
 	fi
 	;;
 latest)
 	if [ -z "$have" ]; then
-		change "$name: absent -> latest" install
+		wanted "$name: absent -> latest" install
 	else
 		if [ "$update" = 1 ] && [ "$mode" = apply ]; then
+			need_root "refreshing the lists of packages"
 			refresh </dev/null >&2 3>&- || qb_fail "cannot refresh the lists of packages"
 		fi
 		if outdated; then
-			change "$name: $have -> latest" install
+			wanted "$name: $have -> latest" install
 		fi
 	fi
 	;;

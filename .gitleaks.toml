@@ -1,12 +1,12 @@
 # Gitleaks configuration: the default rules, plus an allowlist for paths that
 # git ignores and that "make secrets" still sees when it scans the working
-# tree: build output and the run records quarterback writes, which redact secrets
-# but are never committed.
+# tree: build output, the run records quarterback writes, which redact secrets
+# but are never committed, and the SSH key made for the lab of virtual machines.
 title = "quarterback"
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "git-ignored build output and run records"
-paths = ['''(^|/)dist/''', '''(^|/)build/''', '''(^|/)\.quarterback/''', '''(^|/)coverage\.txt$''']
+description = "git-ignored build output, run records and lab state"
+paths = ['''(^|/)dist/''', '''(^|/)build/''', '''(^|/)\.quarterback/''', '''(^|/)coverage\.txt$''', '''^/repo/test/lab/\.state/''']

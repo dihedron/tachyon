@@ -42,6 +42,10 @@ clean: ## clean the binary directory
 lab: ## run the engine against real targets in containers (Debian, AlmaLinux, Alpine); needs docker
 	@go test -count=1 -tags lab -v -timeout 15m ./internal/lab
 
+.PHONY: lab-vms
+lab-vms: ## run the engine against the virtual machines of test/lab, restarts included; needs LXD and "test/lab/lab.sh up"
+	@test/lab/lab.sh test
+
 # FUZZTIME is how long make fuzz runs each fuzz target
 FUZZTIME ?= 30s
 

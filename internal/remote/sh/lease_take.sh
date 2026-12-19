@@ -3,7 +3,9 @@
 #
 # DIR/holder says who has the lease and until when. Whoever wants a lease that
 # is free or expired must first make DIR/next.EXPIRY.RUN, named after the
-# holder it replaces: mkdir is atomic, so one controller gets each succession.
+# holder it replaces: the shell creates it or fails (noclobber), so one
+# controller gets each succession. Not mkdir: the one of uutils, in Ubuntu
+# 26.04, tells several callers at once that they made the same directory.
 #
 # All of it happens inside DIR, whatever is at that path by then: a release
 # moves DIR away and empties it, and a claim can still succeed in what is left.
@@ -61,14 +63,14 @@ if [ "$run" = "$1" ] && [ "$expires" -gt "$((now + 10))" ]; then
 fi
 old="$expires $run"
 claim="next.$expires.$run"
-if ! mkdir "$claim" 2>/dev/null; then
+if ! (set -C && : >"$claim") 2>/dev/null; then
 	busy
 fi
 # it may have changed hands since it was read
 was=$who
 read_holder
 if [ "$expires $run" != "$old" ]; then
-	rmdir "$claim" 2>/dev/null || :
+	rm -f -- "$claim" 2>/dev/null || :
 	qb_fail "leased by run $run of $who" host_leased
 fi
 write_holder "$@"

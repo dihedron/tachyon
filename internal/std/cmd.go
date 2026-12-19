@@ -41,6 +41,18 @@ type scriptIn struct {
 	OK          []int                 `quarterback:"ok_codes" doc:"exit codes that are a success (default: 0)"`
 }
 
+type queryIn struct {
+	Script string   `quarterback:"script,required" doc:"a script that only looks: it runs in check mode too"`
+	Args   []string `quarterback:"args" doc:"its arguments"`
+	OK     []int    `quarterback:"ok_codes" doc:"exit codes that are a success (default: 0)"`
+}
+
+type ensureIn struct {
+	Check  string   `quarterback:"check,required" doc:"a script that only looks, and exits with 0 if there is nothing to do"`
+	Script string   `quarterback:"script,required" doc:"the script that makes the change; check must succeed after it"`
+	Args   []string `quarterback:"args" doc:"the arguments of both"`
+}
+
 type rawIn struct {
 	Line string `quarterback:"line,required" doc:"a command line for the login shell, without qblib or _become"`
 	OK   []int  `quarterback:"ok_codes" doc:"exit codes that are a success (default: 0)"`
@@ -83,6 +95,10 @@ func cmdOps(e Env) []sdk.Operation {
 					Stdin: in.Stdin, Env: in.Env, SecretEnv: in.SecretEnv, OK: in.OK})
 			},
 		},
+		query("query", "Run a shell script that only looks; it never counts as a change", func(ctx sdk.Ctx, h sdk.Host, in queryIn) (runOut, error) {
+			return shell(ctx, h, "script", shIn{Script: in.Script, Args: in.Args, OK: in.OK})
+		}),
+		planned("ensure", "Run a shell script if another one says it is needed, and check again after it", ensure),
 		sdk.TargetOp[rawIn, runOut]{
 			Name: "raw", Doc: "Run a command line as it is, for a host without a working sh; it always counts as a change",
 			Apply: func(ctx sdk.Ctx, h sdk.Host, in rawIn, _ sdk.Plan[runOut]) (runOut, error) {
@@ -90,6 +106,28 @@ func cmdOps(e Env) []sdk.Operation {
 			},
 		},
 	}
+}
+
+// ensure makes a script idempotent: check decides, before and after.
+func ensure(ctx sdk.Ctx, h sdk.Host, in ensureIn) (p sdk.Plan[none], _ func(*none) error, err error) {
+	check := func() (*sdk.Output, error) {
+		return h.Exec(ctx, sdk.Script{Name: "cmd_check", Text: text("cmd_sh") + in.Check, Args: append([]string{""}, in.Args...)})
+	}
+	o, err := check()
+	if err != nil {
+		return p, nil, err
+	}
+	p.Changed = o.ExitCode != 0
+	return p, func(*none) error {
+		if _, err := shell(ctx, h, "script", shIn{Script: in.Script, Args: in.Args}); err != nil {
+			return err
+		}
+		o, err := check()
+		if err == nil && o.Err() != nil {
+			err = prefixed("check, after the script", o.Err())
+		}
+		return err
+	}, nil
 }
 
 func readLocal(path string) ([]byte, error) {

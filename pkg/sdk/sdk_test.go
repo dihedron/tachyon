@@ -347,3 +347,30 @@ func TestOutput(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// What an operation says once the deadline has passed is a timeout, and not an
+// answer: the engine's own timer may not have fired yet.
+func TestLate(t *testing.T) {
+	failed := errors.New("half done")
+	pr := &provider{
+		events: pluginv1.NewEventsClient(nil),
+		ops: map[string]*operation{"n.op": {apply: func(Ctx, any, *pluginv1.CallRequest) (*pluginv1.CallResponse, error) {
+			return nil, failed
+		}}},
+		connectors: map[string]*connector{"n": {connect: func(context.Context, *pluginv1.Map, map[string][]byte) (any, error) {
+			return nil, failed
+		}}},
+	}
+	for after, want := range map[time.Duration]codes.Code{time.Hour: codes.OK, -time.Second: codes.DeadlineExceeded} {
+		ctx, cancel := context.WithTimeout(t.Context(), after)
+		r, err := pr.Apply(ctx, &pluginv1.CallRequest{Operation: "n.op"})
+		if status.Code(err) != want || (err == nil) != (r.GetError().GetMessage() == "half done") {
+			t.Errorf("Apply, %s left: %v, %v", after, r, err)
+		}
+		c, err := pr.Connect(ctx, &pluginv1.ConnectRequest{Namespace: "n"})
+		if status.Code(err) != want || (err == nil) != (c.GetError().GetMessage() == "half done") {
+			t.Errorf("Connect, %s left: %v, %v", after, c, err)
+		}
+		cancel()
+	}
+}

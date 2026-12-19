@@ -1,0 +1,19 @@
+- name: file
+  ansible.builtin.copy:
+    dest: "/opt/bench/file{{ i }}"
+    content: "content {{ i }}\n"
+    mode: "0640"
+- name: line
+  ansible.builtin.lineinfile:
+    path: /opt/bench/lines
+    line: "line {{ i }}"
+- name: user
+  ansible.builtin.user:
+    name: deploy
+- name: service
+  ansible.builtin.service:
+    name: "{{ ssh_service }}"
+    state: started
+- name: command
+  ansible.builtin.command: "true"
+  changed_when: false

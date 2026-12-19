@@ -1,0 +1,4 @@
+# The lab as a project of quarterback: lab.sh makes the key and known_hosts.
+ssh:
+  identities: [.state/id_ed25519]
+  known_hosts: [.state/known_hosts]

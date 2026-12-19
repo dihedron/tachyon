@@ -1,5 +1,12 @@
 # file_stat: PATH SUM. What a path is, without following a symbolic link; with
 # SUM = 1, the checksum of a file.
+up=$(qb_dirname "$1")
+# may a change be made in its directory?
+if [ ! -d "$up" ]; then
+	qb_emit out directory missing
+elif [ ! -w "$up" ] || [ ! -x "$up" ]; then
+	qb_emit out directory "$(id -un)"
+fi
 if [ -L "$1" ]; then
 	type="link"
 elif [ -f "$1" ]; then
@@ -10,9 +17,8 @@ elif [ -e "$1" ]; then
 	type="other"
 else
 	# a directory that cannot be searched looks like a missing file
-	up=$(qb_dirname "$1")
 	if [ -d "$up" ] && [ ! -x "$up" ]; then
-		qb_fail "$1: permission denied" permission
+		qb_fail "$1: permission denied for $(id -un): it may need _become = True" permission
 	fi
 	qb_emit out type absent
 	exit 0
@@ -43,7 +49,7 @@ if [ "$type" = link ]; then
 fi
 if [ "$2" = 1 ] && [ "$type" = file ]; then
 	if [ ! -r "$1" ]; then
-		qb_fail "$1: permission denied" permission
+		qb_fail "$1: permission denied for $(id -un): it may need _become = True" permission
 	fi
 	sum=$(qb_sha256 "$1")
 	qb_emit out sha256 "$sum"

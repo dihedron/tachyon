@@ -207,3 +207,22 @@ func TestLint(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// The plays of showcases/ load, with the operations and arguments there are.
+func TestShowcases(t *testing.T) {
+	plays, err := filepath.Glob("../../../showcases/*/*.star")
+	if err != nil || len(plays) == 0 {
+		t.Fatalf("no plays: %v", err)
+	}
+	for _, p := range plays {
+		if strings.HasPrefix(filepath.Base(p), "inventory") {
+			continue
+		}
+		capture(t)
+		c := &Lint{}
+		c.Args.Play = p
+		if err := c.Execute(nil); err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+}

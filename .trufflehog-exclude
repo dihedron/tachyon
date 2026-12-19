@@ -1,7 +1,8 @@
 # Paths TruffleHog skips in "make secrets" (working-tree scan only): build
-# output, git and the run records (all git-ignored).
+# output, git, the run records and the state of the lab (all git-ignored).
 ^/repo/dist/
 ^/repo/build/
 ^/repo/\.git/
 ^/repo/\.quarterback/
+^/repo/test/lab/\.state/
 ^/repo/coverage\.txt$

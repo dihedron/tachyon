@@ -3,7 +3,7 @@
 ## Build, Test, and Lint Commands
 * **Run Tests:** `go test -v ./...` (with coverage, as CI: `make test`)
 * **Run Specific Test:** `go test -v ./internal/command/version -run TestCheck`
-* **Lab:** `make lab` runs the engine against real `sshd` targets in containers (Debian, AlmaLinux, Alpine); run it after any change in `internal/remote`
+* **Lab:** `make lab` runs the engine against real `sshd` targets in containers (Debian, AlmaLinux, Alpine); run it after any change in `internal/remote`. `make lab-vms` does so on virtual machines of six distributions, restarts included (`test/lab`, needs LXD)
 * **Lint:** `make lint` (gofmt, go vet, golangci-lint with gosec); every build runs it first
 * **Build Binary:** `make` (goreleaser, single target, into `dist/`)
 * **Release:** `make release-[major|minor|patch]` depending on whether we are increasing the major, minor or revision level in semantic versioning (e.g. v1.2.3); the tag push runs the Release workflow
@@ -44,6 +44,8 @@
 * `internal/` - Private application and library code; the commands live in `internal/command/<object>` and the root in `internal/command`.
 * `pkg/` - Public library code: the build metadata injected at link time (`pkg/metadata`) the versions (`pkg/semver`), the plugin protocol (`pkg/plugin/v1`; `make proto` regenerates its Go code) and the plugin SDK (`pkg/sdk`, with its conformance harness in `pkg/sdk/sdktest`).
 * `.specs/` - Feature design documents and architectural specifications; start from `quarterback-core-engine.md`, and see `quarterback-ansible-builtin-assessment.md` for the operations the core ships, `quarterback-plan.md` for the v1 milestones and `quarterback-backlog.md` for the work agreed for later.
+* `showcases/` - Complete plays for real jobs, which are examples and integration tests at once; each README records its result.
+* `test/lab/` - The lab of virtual machines.
 * `packaging/` - Post-install script of the Linux packages.
 * `*.mk` - The build: `go.mk`, `help.mk` and `release.mk` are identical in raphael, veho and ligo (keep them in sync with those copies); `Makefile` and `custom.mk` hold this project's settings and targets. Run `make help`.
 

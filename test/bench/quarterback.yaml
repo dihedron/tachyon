@@ -1,0 +1,4 @@
+# The key and the known hosts of the lab.
+ssh:
+  identities: [../lab/.state/id_ed25519]
+  known_hosts: [../lab/.state/known_hosts]

@@ -1,0 +1,5 @@
+# The lab of this repository (test/lab). Elsewhere: your own keys, or none, for
+# those of ~/.ssh.
+ssh:
+  identities: [../../test/lab/.state/id_ed25519]
+  known_hosts: [../../test/lab/.state/known_hosts]
